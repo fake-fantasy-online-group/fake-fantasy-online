@@ -70,15 +70,18 @@ internal partial class ChatUI
             DateTime now = DateTime.UtcNow;
             string version = UnityEngine.Application.version ?? string.Empty;
             string platform = PlatformName();
-            string playerLog = DesktopPlayerLogPath();
+            string playerLog = ClientLogCapture.PlayerLogPath;
+            PlayerLogCheckpoints checkpoints = ClientLogCapture.PlayerLogCheckpoints;
+            DateTime since = now.AddMinutes(-request.RangeMinutes);
             ClientLogReportPackage package = await Task.Run(() =>
             {
                 List<ClientLogEntry> entries = string.IsNullOrEmpty(directory)
                     ? new List<ClientLogEntry>()
-                    : ClientLogFileStore.ReadEntries(directory, now.AddMinutes(-request.RangeMinutes), now);
+                    : ClientLogFileStore.ReadEntries(directory, since, now);
                 return ClientLogReportBuilder.Build(entries, now, request.Level, request.RangeMinutes,
                     request.Note, Clip(version, ClientLogUpload.MaxVersionBytes),
-                    Clip(platform, ClientLogUpload.MaxPlatformBytes), ReadAttachments(playerLog));
+                    Clip(platform, ClientLogUpload.MaxPlatformBytes),
+                    ReadAttachments(playerLog, checkpoints, since, request.Level));
             });
 
             Add("系统", string.Format("正在上传日志（{0} 条，压缩后 {1:0.#} KB{2}）…", package.Entries,
@@ -150,58 +153,24 @@ internal partial class ChatUI
         }
     }
 
-    // Player.log / Player-prev.log exist on desktop players only; the editor log is not attached.
-    private static string DesktopPlayerLogPath()
-    {
-        if (UnityEngine.Application.isEditor || UnityEngine.Application.isMobilePlatform) return null;
-        try
-        {
-            return UnityEngine.Application.consoleLogPath;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
-
-    private static List<ClientLogAttachment> ReadAttachments(string playerLog)
+    // Player.log / Player-prev.log exist on desktop players only (ClientLogCapture leaves the path
+    // null in the editor and on mobile). Both are filtered by the requested level and, as far as an
+    // untimed file allows, by the time range; see PlayerLogFilter for what that means exactly.
+    private static List<ClientLogAttachment> ReadAttachments(string playerLog, PlayerLogCheckpoints checkpoints,
+        DateTime since, ClientLogReportLevel level)
     {
         var attachments = new List<ClientLogAttachment>(2);
         if (string.IsNullOrEmpty(playerLog)) return attachments;
-        AddTail(attachments, "Player.log", playerLog);
+        ClientLogAttachment current = PlayerLogFilter.ReadCurrent(playerLog, since, level, checkpoints, PlayerLogTailBytes);
+        if (current != null) attachments.Add(current);
         string directory = Path.GetDirectoryName(playerLog);
         if (!string.IsNullOrEmpty(directory))
-            AddTail(attachments, "Player-prev.log", Path.Combine(directory, "Player-prev.log"));
+        {
+            ClientLogAttachment previous = PlayerLogFilter.ReadPrevious(
+                Path.Combine(directory, PlayerLogFilter.PreviousName), since, level, PlayerLogTailBytes);
+            if (previous != null) attachments.Add(previous);
+        }
         return attachments;
-    }
-
-    private static void AddTail(List<ClientLogAttachment> into, string name, string path)
-    {
-        try
-        {
-            if (!File.Exists(path)) return;
-            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
-                       FileShare.ReadWrite | FileShare.Delete))
-            {
-                long start = Math.Max(0, stream.Length - PlayerLogTailBytes);
-                stream.Seek(start, SeekOrigin.Begin);
-                var buffer = new byte[stream.Length - start];
-                int read = 0;
-                while (read < buffer.Length)
-                {
-                    int n = stream.Read(buffer, read, buffer.Length - read);
-                    if (n <= 0) break;
-                    read += n;
-                }
-                into.Add(new ClientLogAttachment(name, Encoding.UTF8.GetString(buffer, 0, read)));
-            }
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
     }
 
     private static string PlatformName()

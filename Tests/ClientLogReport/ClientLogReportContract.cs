@@ -33,12 +33,14 @@ internal static class ClientLogReportContract
             Redaction();
             Buffer(temp);
             Builder();
+            PlayerLog(temp + "-player");
             Codec();
             Sources(Path.Combine(root, "Assets/FakeFantasyOnline/Runtime"));
         }
         finally
         {
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            if (Directory.Exists(temp + "-player")) Directory.Delete(temp + "-player", true);
         }
         Console.WriteLine(failures == 0 ? "PASS client-log report contract" : failures + " failure(s)");
         return failures == 0 ? 0 : 1;
@@ -200,6 +202,80 @@ internal static class ClientLogReportContract
         Check(Gunzip(empty.Compressed).Contains("没有符合级别的日志") && empty.Compressed.Length > 0, "empty window still uploads a header");
     }
 
+    // Shapes as Unity writes them with ScriptOnly stacks: message, stack, blank line.
+    private const string WarnBlock = "Bag full\nUnityEngine.Debug:LogWarning (object)\nBag:Add () (at Assets/Bag.cs:10)\n\n";
+    private const string ErrorBlock = "Load failed\nUnityEngine.Debug:LogError (object)\nLoader:Run () (at Assets/Loader.cs:3)\n\n";
+    private const string LogBlock = "Entered map 3\nUnityEngine.Debug:Log (object)\nMap:Enter () (at Assets/Map.cs:7)\n\n";
+    private const string ExceptionBlock = "NullReferenceException: Object reference not set to an instance of an object\n  at Foo.Bar () [0x00000] in <abc>:0\n\n";
+    private const string EngineBlock = "Initialize engine version: 6000.4.9f1\nGfxDevice: creating device client\n\n";
+
+    private static void PlayerLog(string dir)
+    {
+        string Keep(string text, ClientLogReportLevel level) => PlayerLogFilter.Filter(text, level, out _, out _);
+        string all = EngineBlock + LogBlock + WarnBlock + ErrorBlock + ExceptionBlock;
+        string warn = PlayerLogFilter.Filter(all, ClientLogReportLevel.Warn, out int kept, out int dropped);
+        Check(warn == WarnBlock + ErrorBlock + ExceptionBlock && kept == 3 && dropped == 2,
+            "warn keeps warning/error/exception blocks, drops log and level-less engine lines: " + warn);
+        Check(Keep(all, ClientLogReportLevel.Error) == ErrorBlock + ExceptionBlock, "error keeps errors and exceptions only");
+        Check(Keep(all, ClientLogReportLevel.Info) == all, "all keeps every block, engine output included");
+        Check(Keep("Crash!!!\nReceived signal SIGSEGV\n\n", ClientLogReportLevel.Error).Contains("SIGSEGV"), "native crash banner is an error");
+        Check(Keep("x\r\nUnityEngine.Debug:LogWarning(Object)\r\n\r\n", ClientLogReportLevel.Warn).Contains("LogWarning"),
+            "CRLF and the older frame spelling are recognised");
+        Check(Keep("System.InvalidOperationException\n\n", ClientLogReportLevel.Error).Length > 0, "bare exception header line");
+        Check(Keep("Warning: low memory\n\n", ClientLogReportLevel.Warn).Length == 0, "free text without a frame has no level");
+
+        var points = new PlayerLogCheckpoints();
+        DateTime t0 = new DateTime(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc);
+        Check(points.StartOffset(t0) == 0, "no samples => whole file");
+        points.Record(t0, 100);
+        points.Record(t0.AddSeconds(30), 250);
+        points.Record(t0.AddSeconds(60), 400);
+        Check(points.StartOffset(t0.AddSeconds(-5)) == 0 && points.StartOffset(t0.AddSeconds(45)) == 250 &&
+              points.StartOffset(t0.AddMinutes(5)) == 400, "offset = length at the latest sample not after since");
+        points.Record(t0.AddSeconds(10), 999);
+        Check(points.Count == 3, "out-of-order samples ignored");
+        points.Record(t0.AddSeconds(90), 50);
+        Check(points.Count == 1 && points.StartOffset(t0.AddSeconds(45)) == 0, "a shorter file voids older offsets");
+
+        Directory.CreateDirectory(dir);
+        string current = Path.Combine(dir, PlayerLogFilter.CurrentName);
+        string old = "old line\n" + ErrorBlock;
+        File.WriteAllText(current, old);
+        var cps = new PlayerLogCheckpoints();
+        cps.Record(t0, new FileInfo(current).Length);
+        File.AppendAllText(current, LogBlock + WarnBlock);
+        ClientLogAttachment cur = PlayerLogFilter.ReadCurrent(current, t0.AddSeconds(10), ClientLogReportLevel.Warn, cps, 1 << 20);
+        Check(cur != null && cur.Text == WarnBlock && cur.Scope.Contains("检查点") && cur.Scope.Contains("保留 1 段"),
+            "Player.log cut at the checkpoint offset, then by level: " + cur?.Text + " | " + cur?.Scope);
+        ClientLogAttachment wide = PlayerLogFilter.ReadCurrent(current, t0.AddSeconds(-10), ClientLogReportLevel.Warn, cps, 1 << 20);
+        Check(wide.Text == "old line\n" + ErrorBlock + WarnBlock,
+            "a range older than the first sample reads the whole session; an engine line glued to a message follows it");
+        ClientLogAttachment tail = PlayerLogFilter.ReadCurrent(current, t0.AddSeconds(-10), ClientLogReportLevel.Info, null, 40);
+        Check(tail.Scope.Contains("末尾") && tail.Scope.Contains("未按时间") && !tail.Text.StartsWith("ld line"),
+            "byte cap starts at a full line and is reported");
+        ClientLogAttachment none = PlayerLogFilter.ReadCurrent(current, t0.AddSeconds(10), ClientLogReportLevel.Error, cps, 1 << 20);
+        Check(none.Text.Contains("没有符合条件"), "an emptied section still says it was filtered");
+        Check(PlayerLogFilter.ReadCurrent(Path.Combine(dir, "missing.log"), t0, ClientLogReportLevel.Warn, cps, 1 << 20) == null,
+            "missing Player.log is skipped");
+
+        string prev = Path.Combine(dir, PlayerLogFilter.PreviousName);
+        File.WriteAllText(prev, LogBlock + ErrorBlock);
+        DateTime ended = DateTime.UtcNow.AddHours(-3);
+        File.SetLastWriteTimeUtc(prev, ended);
+        ClientLogAttachment stale = PlayerLogFilter.ReadPrevious(prev, ended.AddMinutes(30), ClientLogReportLevel.Warn, 1 << 20);
+        Check(stale.Text.Contains("整份略去") && !stale.Text.Contains("Load failed"), "previous session ended before the range is left out");
+        ClientLogAttachment recent = PlayerLogFilter.ReadPrevious(prev, ended.AddMinutes(-30), ClientLogReportLevel.Warn, 1 << 20);
+        Check(recent.Text == ErrorBlock && recent.Scope.Contains("不再按时间细分"), "previous session inside the range is level filtered");
+
+        DateTime now = t0.AddMinutes(1);
+        ClientLogReportPackage p = ClientLogReportBuilder.Build(new List<ClientLogEntry>(), now, ClientLogReportLevel.Warn, 30, "",
+            "1.0.7", "macos", new[] { cur });
+        string text = Gunzip(p.Compressed);
+        Check(text.Contains("===== 附件 Player.log，" + cur.Scope + " =====") && text.Contains("Bag full"),
+            "section header states how the attachment was selected");
+        Check(new ClientLogAttachment("x", "y").Scope == ClientLogAttachment.UnfilteredScope, "default scope says unfiltered");
+    }
+
     private static void Codec()
     {
         byte[] gz = { 1, 2, 3, 4, 5 };
@@ -277,7 +353,12 @@ internal static class ClientLogReportContract
         string ui = Read("Presentation/ReferenceAssets/ChatUI.Report.cs");
         Check(ui.Contains("\"未开通日志上报，请联系GM\""), "whitelist hint text");
         Check(ui.Contains("Task.Run(") && ui.Contains("GUIUtility.systemCopyBuffer"), "off-main-thread build, number copied");
-        Check(ui.Contains("\"Player-prev.log\"") && ui.Contains("consoleLogPath"), "desktop Player.log attachments");
+        Check(ui.Contains("PlayerLogFilter.ReadCurrent(playerLog, since, level, checkpoints,") &&
+              ui.Contains("PlayerLogFilter.ReadPrevious(") && ui.Contains("ReadAttachments(playerLog, checkpoints, since, request.Level)"),
+            "desktop Player.log attachments are filtered by the requested level and range");
+        string capture = Read("Presentation/ReferenceAssets/ClientLogCapture.cs");
+        Check(capture.Contains("consoleLogPath") && capture.Contains("isMobilePlatform") && capture.Contains("checkpoints.Record(DateTime.UtcNow, file.Length)"),
+            "desktop-only Player.log length sampling");
 
         string gateway = Read("Protocol/PrivateServerGateway.ClientLogReport.cs");
         int ready = gateway.IndexOf("first.Status != ClientLogUploadReceipt.Ready", StringComparison.Ordinal);

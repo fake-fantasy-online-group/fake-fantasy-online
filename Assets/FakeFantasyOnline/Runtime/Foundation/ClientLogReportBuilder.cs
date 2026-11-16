@@ -8,17 +8,22 @@ using System.Text;
 
 namespace FakeFantasyOnline.Foundation
 {
-/// <summary>A supplementary text such as the desktop Player.log tail.</summary>
+/// <summary>A supplementary text such as the desktop Player.log (see <see cref="PlayerLogFilter"/>).</summary>
 public sealed class ClientLogAttachment
 {
-    public ClientLogAttachment(string name, string text)
+    public const string UnfilteredScope = "无时间戳、未按级别筛选";
+
+    public ClientLogAttachment(string name, string text, string scope = null)
     {
         Name = name ?? string.Empty;
         Text = text ?? string.Empty;
+        Scope = string.IsNullOrEmpty(scope) ? UnfilteredScope : scope;
     }
 
     public string Name { get; }
     public string Text { get; }
+    /// <summary>How the text was selected (time / level), printed in the section header.</summary>
+    public string Scope { get; }
 }
 
 /// <summary>The gzip body ready for upload.</summary>
@@ -48,7 +53,7 @@ public sealed class ClientLogReportPackage
 /// <summary>
 /// Builds one /report body: buffered entries inside the time window and level, redacted, followed by
 /// optional attachments, gzip compressed. Over the 2MB compressed limit the newest part is kept:
-/// attachments go first (they are untimed supplements), then the oldest entries, and a marker line
+/// attachments go first (their time range is only approximate), then the oldest entries, and a marker line
 /// at the top records what was left out; the Begin flag bit0 carries the same fact.
 /// </summary>
 public static class ClientLogReportBuilder
@@ -84,7 +89,7 @@ public static class ClientLogReportBuilder
                     if (line >= 0 && line + 1 < text.Length) text = text.Substring(line + 1);
                     cut = "（只保留末尾约 1MB）";
                 }
-                extras.Add("===== 附件 " + attachment.Name + cut + "，无时间戳、未按级别筛选 =====\n" +
+                extras.Add("===== 附件 " + attachment.Name + cut + "，" + attachment.Scope + " =====\n" +
                            ClientLogRedactor.Redact(text).TrimEnd('\n') + "\n");
             }
         }
