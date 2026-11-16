@@ -30,6 +30,8 @@ public partial class MonsterEntity
             return;
         }
 
+        LandDashBeforePath();
+
         if (speed < 0)
         {
             worldX = xs[0];
@@ -123,6 +125,12 @@ public partial class MonsterEntity
         // UnityEngine_CoreModule_dll__UnityEngine_Object__op_Equality__104570c and x86_64
         // calls FUN_01038840 at 0x4a931a. A destroyed renderer therefore leaves the whole
         // member as a no-op.
+        if (dash.Active && body != null)
+        {
+            AdvanceDashFrame();
+            return;
+        }
+
         if (!moving || body == null)
         {
             return;

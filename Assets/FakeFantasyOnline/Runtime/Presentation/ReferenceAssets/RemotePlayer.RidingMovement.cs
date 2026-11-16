@@ -31,7 +31,9 @@ public partial class RemotePlayer
     private void StepRiding()
     {
         Vector2 before = new Vector2(worldX, worldY);
-        if (moving && pathX != null)
+        // A mounted dash (0x8078) owns the position; facing still follows the frame delta below.
+        bool dashed = StepDashPosition();
+        if (!dashed && moving && pathX != null)
         {
             float budget = moveSpeed * catchUp * Time.deltaTime;
             while (budget > 0f && pathIdx < pathX.Length)

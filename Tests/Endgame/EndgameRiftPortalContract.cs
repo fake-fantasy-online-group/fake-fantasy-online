@@ -16,6 +16,7 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets
         public float worldX, worldY, followLostT;
         public int followId; public bool followLastOk;
         private void LoadMask() { }
+        private readonly WorldDashMotion dash = new WorldDashMotion(); // PlayerController.Dash.cs is Unity-bound
     }
     public static class MapLink
     {

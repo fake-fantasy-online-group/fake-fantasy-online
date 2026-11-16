@@ -13,6 +13,7 @@ P="$ROOT/Assets/FakeFantasyOnline/Runtime/Presentation/ReferenceAssets"
  "$ROOT/Assets/FakeFantasyOnline/Runtime/Foundation/JsonData.cs" \
  "$ROOT/Assets/FakeFantasyOnline/Runtime/Foundation/BoundedJson.cs" \
  "$ROOT"/Assets/FakeFantasyOnline/Runtime/Application/Endgame*.cs \
+ "$ROOT/Assets/FakeFantasyOnline/Runtime/Application/WorldDashMotion.cs" \
  "$ROOT/Assets/FakeFantasyOnline/Runtime/Protocol/PrivateServerEndgameCodec.cs" \
  "$P/PlayerController.Navigation.cs" "$P/PlayerController.Displacement.cs" "$P/PlayerController.Mask.cs" "$P/PlayerController.RiftCollision.cs" \
  "$ROOT/Tests/Endgame/RiftHazardStubs.cs" "$ROOT/Tests/Endgame/RiftHazardContract.cs"

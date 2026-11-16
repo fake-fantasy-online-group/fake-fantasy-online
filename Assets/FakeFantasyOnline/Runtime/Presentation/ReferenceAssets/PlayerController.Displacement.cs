@@ -44,6 +44,8 @@ public partial class PlayerController
     // Original Update displacement/collision/clamp segment. Observations never choose behavior.
     internal DisplacementObservation AdvanceDisplacementForIndependentRuntime()
     {
+        // A running same-map dash (0x8078) owns the position; see PlayerController.Dash.cs.
+        if (dash.Active) return AdvanceDashDisplacement();
         float dx = 0f, dy = 0f;
         bool moving = false, cleared = false, blocked = false, replanned = ReplanRiftPathIfChanged();
         if (!sitting && moveToTarget)

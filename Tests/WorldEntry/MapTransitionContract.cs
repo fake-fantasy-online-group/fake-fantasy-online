@@ -89,6 +89,10 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets
         float followLostT;
         bool followLastOk;
         void LoadMask() { }
+        // PlayerController.Dash.cs is Unity-bound; the real TransferFrame/PositionReporting read this state.
+        public static PlayerController I;
+        private readonly FakeFantasyOnline.Application.WorldDashMotion dash = new FakeFantasyOnline.Application.WorldDashMotion();
+        internal bool DashingForIndependentRuntime => dash.Active;
     }
     public static class MapLink
     {

@@ -32,6 +32,9 @@ public partial class GameBootstrap
             return;
         }
 
+        // The server authored the dash landing point; interpolated points are never reported.
+        if (LocalDashRunning()) return;
+
         int x = (int)pcRef.WorldX;
         int y = (int)pcRef.WorldY;
         if (x == _lastReportX && y == _lastReportY)
@@ -66,6 +69,7 @@ public partial class GameBootstrap
         {
             return;
         }
+        if (LocalDashRunning()) return;
         if (!force && owner._moveReportTimer < 0.06f)
         {
             return;
@@ -88,6 +92,12 @@ public partial class GameBootstrap
         owner._lastReportX = x;
         owner._lastReportY = y;
         owner._wasMoving = true;
+    }
+
+    private static bool LocalDashRunning()
+    {
+        PlayerController local = PlayerController.I;
+        return local != null && local.DashingForIndependentRuntime;
     }
 
     private async void SendMovementForIndependentRuntime(int x, int y)

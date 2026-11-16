@@ -15,7 +15,8 @@ namespace UnityEngine {
 }
 namespace FakeFantasyOnline.Presentation.ReferenceAssets {
  internal static class CharData {internal static int[] attrs=new int[10];}
- public partial class PlayerController {public float worldX,worldY,followLostT;public int followId; public bool followLastOk;private void LoadMask(){} }
+ public partial class PlayerController {public float worldX,worldY,followLostT;public int followId; public bool followLastOk;private void LoadMask(){}
+  public static PlayerController I;private readonly FakeFantasyOnline.Application.WorldDashMotion dash=new FakeFantasyOnline.Application.WorldDashMotion();internal bool DashingForIndependentRuntime=>dash.Active; }
  public static class MapLink {public class MapProc {public Vector2[] poly;public string cmd;public int mapTo;public float toX,toY;} public static bool PointInPoly(Vector2 p,Vector2[] poly)=>p.x>=240&&p.x<=250&&p.y>=290&&p.y<=310;}
  public static class SocialClient {public static List<(int,string,int,int,int,int,int,int,bool)> Party=new List<(int,string,int,int,int,int,int,int,bool)>();}
  public class NetClient {public static NetClient I=new NetClient();public void GmCmdForIndependentRuntime(string x){} }

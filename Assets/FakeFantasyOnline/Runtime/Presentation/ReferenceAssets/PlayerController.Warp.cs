@@ -28,6 +28,7 @@ public partial class PlayerController
     public void Warp(float x, float y)
     {
         CancelMobileInput();
+        dash.Cancel(); // An authoritative snap supersedes any running dash interpolation.
         worldX = Mathf.Clamp(x, 0f, worldW);
         worldY = Mathf.Clamp(y, 0f, worldH);
         path.Clear();

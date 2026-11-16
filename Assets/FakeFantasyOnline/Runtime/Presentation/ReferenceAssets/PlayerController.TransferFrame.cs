@@ -37,7 +37,8 @@ public partial class PlayerController
         // sorting order, the IsMoving store, UpdateAnim and UpdateBuffAura of that frame never
         // run; the non-trigger path stores whether a polygon contained the position only after
         // enumeration ends. Exceptions dispose the enumerator and propagate without that store.
-        if (!transferred && transferProcs != null && onTransfer != null)
+        // A dash only passes over portal edges; landing on one is evaluated once the dash ends.
+        if (!dash.Active && !transferred && transferProcs != null && onTransfer != null)
         {
             Vector2 position = new Vector2(worldX, worldY);
             bool inside = false;

@@ -9,7 +9,7 @@ f=root/'Assets/FakeFantasyOnline/Runtime/Foundation'
 mono=Path(os.environ['FFO_MONO_ROOT'])/'bin/mono'
 csc=os.environ['FFO_CSC']; framework=Path(os.environ['FFO_FRAMEWORK_DIR'])
 refs=['-noconfig','-nostdlib+']+['-r:'+str(framework/n) for n in ('mscorlib.dll','System.dll','System.Core.dll')]
-portal=[f/'JsonData.cs',f/'BoundedJson.cs',*sorted(a.glob('Endgame*.cs')),p/'EndgamePanel.RiftPortal.cs',p/'PlayerController.Startup.cs',p/'PlayerController.TransferFrame.cs',root/'Tests/Endgame/EndgameRiftPortalContract.cs',root/'Tests/Endgame/RiftRoutingRaceContract.cs']
+portal=[f/'JsonData.cs',f/'BoundedJson.cs',*sorted(a.glob('Endgame*.cs')),p/'EndgamePanel.RiftPortal.cs',p/'PlayerController.Startup.cs',p/'PlayerController.TransferFrame.cs',a/'WorldDashMotion.cs',root/'Tests/Endgame/EndgameRiftPortalContract.cs',root/'Tests/Endgame/RiftRoutingRaceContract.cs']
 # Reuse the exact full source list from the existing production action contract.
 runner=(root/'Tests/PluginRuntime/run-game-actions.sh').read_text()
 patterns=re.findall(r'"\$ROOT"?/?([^\n]+?\.cs)"?\s*\\?',runner)

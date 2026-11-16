@@ -24,6 +24,11 @@ public partial class PlayerController
             CharData.SetPref("namemode_", CharData.nameMode);
         }
 
+        // Frames that cannot move (death, ride anchor, work, immobile) land a running dash at once:
+        // the server already holds that position and nothing may freeze the sprite mid-way.
+        if (dead || CharData.rideAnchorId != 0 || workSkill != 0 || CharData.immobile != 0)
+            FinishDashForIndependentRuntime();
+
         if (dead)
         {
             CancelMobileInput();

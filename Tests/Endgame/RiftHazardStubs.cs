@@ -45,6 +45,9 @@ public static class DuelHud { public static bool Blocks(float x,float y)=>false;
 public partial class PlayerController
 {
     public static PlayerController I;
+    // PlayerController.Dash.cs is Unity-bound; no dash ever starts in this harness.
+    private readonly WorldDashMotion dash = new WorldDashMotion();
+    private DisplacementObservation AdvanceDashDisplacement() => throw new InvalidOperationException("no dash in rift hazard harness");
     public Transform transform=new Transform();
     public float worldW=2000,worldH=2000,ppu=1,Step=50;
     private bool sitting,moveToTarget;

@@ -11,7 +11,7 @@ REF="$(find "$SDK_ROOT/packs/Microsoft.NETCore.App.Ref" -type d -path '*/ref/net
 find "$REF" -maxdepth 1 -name '*.dll' | sort | sed 's/^/-r:/' > "$OUT/framework.rsp"
 R="$ROOT/Assets/FakeFantasyOnline/Runtime"
 "$FFO_DOTNET" "$CSC" -nologo -noconfig -nostdlib+ -langversion:9.0 @"$OUT/framework.rsp" -out:"$OUT/Contract.dll" \
- "$R"/Foundation/{JsonData,BoundedJson,Result}.cs "$R"/Application/Endgame*.cs \
+ "$R"/Foundation/{JsonData,BoundedJson,Result}.cs "$R"/Application/Endgame*.cs "$R"/Application/WorldDashMotion.cs \
  "$R"/Presentation/ReferenceAssets/{PlayerController.Startup,PlayerController.TransferFrame,PlayerController.MovementClock,EndgamePanel.RiftPortal,GameBootstrap.PositionReporting}.cs \
  "$ROOT/Tests/Endgame/RiftPortalPositionContract.cs"
 printf '{"runtimeOptions":{"tfm":"net8.0","framework":{"name":"Microsoft.NETCore.App","version":"8.0.0"}}}\n' > "$OUT/Contract.runtimeconfig.json"

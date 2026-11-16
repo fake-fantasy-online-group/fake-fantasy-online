@@ -138,7 +138,7 @@ public sealed partial class NativePositionSender { %s }
 }
 '''%(method(source,'    private async void SendPositionForIndependentRuntime('),forwarding,gateway,native))
    command+=['-main:MapPositionSenderContract',str(sender),str(p/'GameBootstrap.PositionReporting.cs'),str(Path(__file__).with_name('MapPositionSenderContract.cs'))]
-  command += [str(production),str(p/'GameBootstrap.Sky.cs'),str(stub),str(p/'PlayerController.Startup.cs'),str(p/'PlayerController.TransferFrame.cs')]
+  command += [str(production),str(p/'GameBootstrap.Sky.cs'),str(stub),str(p/'PlayerController.Startup.cs'),str(p/'PlayerController.TransferFrame.cs'),str(root/'Assets/FakeFantasyOnline/Runtime/Application/WorldDashMotion.cs')]
   subprocess.run(command,check=True)
   result=subprocess.run([mono,str(exe)],text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,env=environment);print(result.stdout,end='')
   if result.returncode:raise SystemExit(result.returncode)

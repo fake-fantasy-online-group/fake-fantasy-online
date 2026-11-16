@@ -29,6 +29,7 @@ public partial class RemotePlayer
     public void SetPath(int[] xs, int[] ys, int speed)
     {
         if (xs == null || ys == null || xs.Length == 0 || ys.Length != xs.Length) return;
+        LandDashBeforePath();
         if (speed < 0)
         {
             worldX = xs[0];
@@ -92,6 +93,11 @@ public partial class RemotePlayer
         long stamp = LoadTrace.On ? LoadTrace.SegStamp() : 0L;
         try
         {
+            if (dash.Active && body != null)
+            {
+                AdvanceDashFrame();
+                return;
+            }
             if (!moving || body == null) return;
             float oldX = worldX;
             float oldY = worldY;
