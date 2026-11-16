@@ -13,6 +13,6 @@ mobile = (p / 'SkillTargeting.Mobile.cs').read_text()
 assert 'SetSkillAim(MobileAimPosition(Vector2.zero), false, false)' in mobile
 assert 'mobileAimDelta = delta;' in mobile
 assert '(!dragged && !GameSettings.SmartCast)' in mobile
-assert 'TryMobileSkillTarget(skill, effectiveRange, true' in mobile
+assert 'CombatWorld.TryMobileSmartGroundCast(skill, effectiveRange' in mobile
 assert 'RequestGroundCast' not in mobile and 'RequestSkillOn' not in mobile
 print('PASS mobile preview lifecycle wiring and non-chasing quick-tap source contracts')

@@ -191,24 +191,29 @@ public partial class CombatWorld
             (direction ? MobileTargetRange(skillId, rangePx) : MobileSkillRange(skillId, rangePx)), out point)) return false;
         // Direction points encode an orientation, not a destination. Never shorten or
         // replace that direction with the selected unit when manually aiming.
-        if (!direction) point = ClampMobileGround(skillId, point, rangePx);
-        int x = Mathf.RoundToInt(point.x), y = Mathf.RoundToInt(point.y);
-        if (!direction)
-        {
-            float range = MobileSkillRange(skillId, rangePx);
-            // Quantization can push a clamped circle edge outside its legal radius.
-            // Move rounded components inward, then verify the actual wire coordinates.
-            var pc = PlayerController.I;
-            for (int step = 0; step < 2 && !MobileWithin(new Vector2(x, y), range); step++)
-            {
-                float dx = x - pc.worldX, dy = y - pc.worldY;
-                if (Mathf.Abs(dx) >= Mathf.Abs(dy)) x += dx > 0 ? -1 : 1;
-                else y += dy > 0 ? -1 : 1;
-            }
-            if (!MobileWithin(new Vector2(x, y), range)) return false;
-        }
+        int x, y;
+        if (direction) { x = Mathf.RoundToInt(point.x); y = Mathf.RoundToInt(point.y); }
+        else if (!MobileGroundWirePoint(skillId, point, rangePx, out x, out y)) return false;
         NetClient.I.UseSkillAt(skillId, x, y, 0);
         return true;
+    }
+
+    // Clamp a ground point into cast range and return the exact wire coordinates.
+    private static bool MobileGroundWirePoint(int skillId, Vector2 point, float rangePx, out int x, out int y)
+    {
+        point = ClampMobileGround(skillId, point, rangePx);
+        x = Mathf.RoundToInt(point.x); y = Mathf.RoundToInt(point.y);
+        float range = MobileSkillRange(skillId, rangePx);
+        // Quantization can push a clamped circle edge outside its legal radius.
+        // Move rounded components inward, then verify the actual wire coordinates.
+        var pc = PlayerController.I;
+        for (int step = 0; step < 2 && !MobileWithin(new Vector2(x, y), range); step++)
+        {
+            float dx = x - pc.worldX, dy = y - pc.worldY;
+            if (Mathf.Abs(dx) >= Mathf.Abs(dy)) x += dx > 0 ? -1 : 1;
+            else y += dy > 0 ? -1 : 1;
+        }
+        return MobileWithin(new Vector2(x, y), range);
     }
 
     internal static bool TryMobileNearestTrapCast(int skillId, float rangePx)
@@ -253,6 +258,205 @@ public partial class CombatWorld
             !MobileTrapPoint(id, MobileSkillRange(skillId, rangePx), out _)) return false;
         NetClient.I.UseSkill(skillId, id);
         return true;
+    }
+
+    // ---- Smart-cast tap fallbacks (mobile only, smart cast ON, released without a drag) ----
+    // SkillTargeting.Mobile keeps "tap with smart cast OFF cancels"; these helpers are only
+    // reached after that gate. They never walk, queue, select or start auto-attack.
+
+    // Ground skills whose cast distance is at most this many pixels are treated as
+    // "short range": without any monster in reach they land at the caster's feet instead
+    // of the far point. 150 covers 时之封印 10413 (range 100) and stays below ordinary
+    // ranged ground skills (>= 200). Equal to the threshold counts as short.
+    internal const float MobileShortRangeFeetPx = 150f;
+    // Far point used only when the authority advertises an unbounded (<= 0) distance.
+    internal const float MobileUnboundedFarPx = 400f;
+    internal const string MobileBlinkUnreachableTip = "落点无法到达";
+    internal const string MobileTargetTooFarTip = "目标太远";
+    internal const string MobileNoTargetTip = "附近没有目标";
+    // Server text for RejectNoTarget (server encodeRejected); correlated only for a
+    // mobile blink sent within the window below.
+    internal const string MobileServerNoTargetText = "没有可用的目标。";
+    private const float MobileBlinkNoticeSeconds = 3f;
+    private static float mobileBlinkNoticeUntil = -1f;
+
+    private static void MobileTip(string text) => UITip.Show(text, UIScale.Factor);
+
+    // Assassin place-trap skills (10213-10217): authoritative point + self fallback
+    // (only EffectPlaceTrap advertises that pair), or the legacy "放置" circle.
+    internal static bool MobilePlacesTrap(int skillId, bool legacyTrap)
+    {
+        var value = AuthoritativeProfessionSkill.Current(skillId);
+        if (value != null) return value.InputMode == "point" && value.SelfFallback;
+        return !AuthoritativeProfessionSkill.Uses(skillId) && legacyTrap;
+    }
+
+    // Point teleport (10432 phantom): point-required self-only movement without an area.
+    // 10327's reveal-point variant has a circle area, so it stays an ordinary ground skill.
+    internal static bool MobileBlinks(int skillId, bool legacyBlink)
+    {
+        var value = AuthoritativeProfessionSkill.Current(skillId);
+        if (value != null)
+            return value.InputMode == "point" && value.PointRequired && value.TargetSelf &&
+                !value.TargetEnemy && !value.TargetTeam && (value.Area == null || value.Area.Shape == "none");
+        return !AuthoritativeProfessionSkill.Uses(skillId) && legacyBlink;
+    }
+
+    // Single-target tap. Order: a heal that cannot hit the selected non-player source casts
+    // on self (desktop TryFriendlyOrSelf); otherwise the existing selected -> party member ->
+    // nearest search, then the existing self fallback; otherwise a tip, never auto-walk.
+    internal static bool TryMobileSmartUnitCast(int skillId, float rangePx)
+    {
+        if (!MobileReady(skillId) || NetClient.I == null) return false;
+        var value = AuthoritativeProfessionSkill.Current(skillId);
+        if (value != null && value.InputMode != "entity" && value.InputMode != "self") return false;
+        if (value == null || value.InputMode == "entity")
+        {
+            object source = TargetSelect.CurrentSourceForIndependentRuntime;
+            if (source != null && !(source is RemotePlayer) && MobileSelfInsteadOfSelected(skillId))
+            { NetClient.I.UseSkill(skillId, 0); return true; }
+        }
+        if (TryMobileUnitCast(skillId, rangePx, true)) return true;
+        MobileTip(MobileSelectedOutOfRange(skillId, rangePx) ? MobileTargetTooFarTip : MobileNoTargetTip);
+        return false;
+    }
+
+    private static bool MobileSelfInsteadOfSelected(int skillId)
+    {
+        if (CharData.hp <= 0) return false;
+        var value = AuthoritativeProfessionSkill.Current(skillId);
+        if (value != null) return !value.TargetEnemy && value.TargetSelf && value.SelfFallback && !value.DeadTargetOnly;
+        var info = Win05.SkillInfo(skillId);
+        // Desktop legacy friendly instant ignores a selected monster and sends target 0.
+        return info != null && info.canEnemy != 1 && (info.canSelf == 1 || info.canFriendly == 1);
+    }
+
+    private static bool MobileSelectedOutOfRange(int skillId, float rangePx)
+    {
+        var pc = PlayerController.I;
+        if (pc == null || I == null) return false;
+        float range = MobileSkillRange(skillId, rangePx);
+        object selected = TargetSelect.CurrentSourceForIndependentRuntime;
+        if (selected == null && SocialClient.SelectedMemberId != 0 &&
+            I.players.TryGetValue(SocialClient.SelectedMemberId, out var member)) selected = member;
+        return selected != null && MobileCandidate(skillId, selected, float.PositiveInfinity, out _, out Vector2 point) &&
+            !MobileWithin(point, range);
+    }
+
+    // Ground/direction tap. mapDirection is a unit vector in map pixels (Y down): the
+    // movement stick if held, otherwise the facing (SkillTargeting.MobileFallbackDirection).
+    internal static bool TryMobileSmartGroundCast(int skillId, float rangePx, bool direction,
+        bool legacyTrap, bool legacyBlink, Vector2 mapDirection)
+    {
+        if (!MobileReady(skillId) || NetClient.I == null || I == null) return false;
+        var value = AuthoritativeProfessionSkill.Current(skillId);
+        if (value != null && value.InputMode != (direction ? "direction" : "point")) return false;
+        var pc = PlayerController.I;
+        Vector2 origin = new Vector2(pc.worldX, pc.worldY);
+        Vector2 dir = MobileUnit(mapDirection);
+        float range = MobileSkillRange(skillId, rangePx);
+        if (!direction && MobilePlacesTrap(skillId, legacyTrap))
+        {
+            // Monster's feet (selected, then nearest) inside the trap's own cast distance;
+            // otherwise own feet. The server accepts at == caster position (Dist check only).
+            Vector2 at = MobileTrapMonster(range, out Vector2 monster) ? monster : origin;
+            return TryMobileGroundCast(skillId, Mathf.RoundToInt(at.x), Mathf.RoundToInt(at.y), rangePx, false);
+        }
+        if (!direction && MobileBlinks(skillId, legacyBlink)) return TryMobileBlink(skillId, rangePx, origin, dir);
+        if (TryMobileSkillTarget(skillId, rangePx, true, out int target, out Vector2 position))
+            return TryMobileGroundCast(skillId, Mathf.RoundToInt(position.x), Mathf.RoundToInt(position.y),
+                rangePx, direction, target);
+        if (direction)
+        {
+            float reach = MobileTargetRange(skillId, rangePx);
+            if (float.IsInfinity(reach) || reach <= 0f) reach = float.IsInfinity(range) || range <= 0f ? MobileUnboundedFarPx : range;
+            Vector2 aim = origin + dir * reach;
+            return TryMobileGroundCast(skillId, Mathf.RoundToInt(aim.x), Mathf.RoundToInt(aim.y), rangePx, true);
+        }
+        SkillTargeting.Resolve(skillId, out _, out float radius, out _, out _, out _, out _);
+        if (MobileNearestMonster(skillId, range + Mathf.Max(0f, radius), origin, out Vector2 reachable))
+            return MobileSendGround(skillId, reachable, rangePx); // clamped to the range edge
+        if (range <= MobileShortRangeFeetPx) return MobileSendGround(skillId, origin, rangePx);
+        return MobileSendGround(skillId, origin + dir * (float.IsInfinity(range) ? MobileUnboundedFarPx : range), rangePx);
+    }
+
+    private static bool MobileSendGround(int skillId, Vector2 point, float rangePx)
+    {
+        if (!MobileGroundWirePoint(skillId, point, rangePx, out int x, out int y)) return false;
+        NetClient.I.UseSkillAt(skillId, x, y, 0);
+        return true;
+    }
+
+    private static Vector2 MobileUnit(Vector2 v)
+    {
+        float m = Mathf.Sqrt(v.sqrMagnitude);
+        return m > .0001f ? new Vector2(v.x / m, v.y / m) : new Vector2(1f, 0f);
+    }
+
+    // Blink to the farthest legal point along the stick/facing. A client-predicted
+    // unwalkable landing is refused with a tip; a later server NoTarget also tips.
+    private static bool TryMobileBlink(int skillId, float rangePx, Vector2 origin, Vector2 dir)
+    {
+        float range = MobileSkillRange(skillId, rangePx);
+        float reach = float.IsInfinity(range) ? MobileUnboundedFarPx : range;
+        if (!MobileGroundWirePoint(skillId, origin + dir * reach, rangePx, out int x, out int y)) return false;
+        if (!PlayerController.I.MobileLandingWalkable(x, y)) { MobileTip(MobileBlinkUnreachableTip); return false; }
+        NetClient.I.UseSkillAt(skillId, x, y, 0);
+        mobileBlinkNoticeUntil = Time.unscaledTime + MobileBlinkNoticeSeconds;
+        return true;
+    }
+
+    // Called for every 0x8008 server text. Only a pending mobile blink reacts, so desktop
+    // and every other notice keep their existing chat-only presentation.
+    internal static void ObserveMobileSkillNotice(string text)
+    {
+        if (mobileBlinkNoticeUntil < 0f) return;
+        bool live = Time.unscaledTime <= mobileBlinkNoticeUntil;
+        if (!live) { mobileBlinkNoticeUntil = -1f; return; }
+        if (text != MobileServerNoTargetText) return;
+        mobileBlinkNoticeUntil = -1f;
+        MobileTip(MobileBlinkUnreachableTip);
+    }
+
+    private static bool MobileTrapMonster(float range, out Vector2 point)
+    {
+        point = default;
+        var pc = PlayerController.I;
+        Vector2 origin = new Vector2(pc.worldX, pc.worldY);
+        if (TargetSelect.CurrentSourceForIndependentRuntime is MonsterEntity selected &&
+            MobileTrapCandidate(selected, range, out point)) return true;
+        int best = 0; float bestDistance = float.PositiveInfinity;
+        foreach (var monster in I.monsters.Values)
+        {
+            if (!MobileTrapCandidate(monster, range, out Vector2 candidate)) continue;
+            float distance = (candidate - origin).sqrMagnitude;
+            if (distance < bestDistance || (distance == bestDistance && monster.id < best))
+            { best = monster.id; bestDistance = distance; point = candidate; }
+        }
+        return best != 0;
+    }
+
+    // Traps hurt monsters but the place-trap row need not advertise TargetEnemy.
+    private static bool MobileTrapCandidate(MonsterEntity monster, float range, out Vector2 point)
+    {
+        point = default;
+        if (monster == null || monster.id == 0 || !monster.gameObject.activeInHierarchy || monster.hp <= 0 || monster.NoAttack) return false;
+        point = new Vector2(monster.worldX, monster.worldY);
+        return MobileWithin(point, range);
+    }
+
+    private static bool MobileNearestMonster(int skillId, float reach, Vector2 origin, out Vector2 point)
+    {
+        point = default;
+        int best = 0; float bestDistance = float.PositiveInfinity;
+        foreach (var monster in I.monsters.Values)
+        {
+            if (!MobileCandidate(skillId, monster, reach, out int id, out Vector2 candidate)) continue;
+            float distance = (candidate - origin).sqrMagnitude;
+            if (distance < bestDistance || (distance == bestDistance && id < best))
+            { best = id; bestDistance = distance; point = candidate; }
+        }
+        return best != 0;
     }
 }
 }

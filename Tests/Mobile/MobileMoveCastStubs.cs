@@ -11,12 +11,13 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets {
  using UnityEngine;
  public class MonsterEntity { public GameObject gameObject=new GameObject(); public int id,hp=100; public bool NoAttack; public float worldX,worldY; }
  public class RemotePlayer {public GameObject gameObject=new GameObject();public Collider2D PickBoxForIndependentRuntime=new Collider2D();public int id;public bool IsDead,HostileToLocal,SupportHostileToLocal; public float worldX,worldY;}
- public class PlayerController {public int FaceOct=2;public int CurDir;public bool Flip;public static PlayerController I=new PlayerController();public float worldX,worldY,worldW=1000,worldH=1000,ppu=100;public int Stops,MoveRequests,Pickups;public void PickupNearestForIndependentRuntime(){Pickups++;}public bool ManualMoving=true;public void StopMove(){Stops++;ManualMoving=false;} }
+ public class PlayerController {public static bool Walkable=true;public bool MobileLandingWalkable(float x,float y)=>Walkable;public int FaceOct=2;public int CurDir;public bool Flip;public static PlayerController I=new PlayerController();public float worldX,worldY,worldW=1000,worldH=1000,ppu=100;public int Stops,MoveRequests,Pickups;public void PickupNearestForIndependentRuntime(){Pickups++;}public bool ManualMoving=true;public void StopMove(){Stops++;ManualMoving=false;} }
  public static class TargetSelect { public static object CurrentSourceForIndependentRuntime; }
  public static class SocialClient {public static int SelectedMemberId;public static HashSet<int> Party=new HashSet<int>(); public static bool InParty(int id)=>Party.Contains(id);}
  public static class CharData {public static int hp=100;}
  public static class Win05 {public class SkInfo {public int canEnemy=1,canFriendly,canSelf,castkind;} public static SkInfo Info=new SkInfo();public static SkInfo SkillInfo(int id)=>Info;}
- public class Behavior {public float CastDistance=100; public string InputMode="entity"; public bool TargetSelf,SelfFallback,DeadTargetOnly,AllowsDeadTarget,TargetTeam,TargetEnemy=true;}
+ public class Area {public string Shape="none";public float Radius,Length;}
+ public class Behavior {public Area Area=new Area();public bool PointRequired;public float CastDistance=100; public string InputMode="entity"; public bool TargetSelf,SelfFallback,DeadTargetOnly,AllowsDeadTarget,TargetTeam,TargetEnemy=true;}
  public static class AuthoritativeProfessionSkill {
   public static bool Enabled,Learned=true;public static Behavior Value=new Behavior();public static bool Uses(int id)=>Enabled;public static Behavior Current(int id)=>Enabled?Value:null;public static bool LearnedActive(int id)=>Learned;
   public static string ValidateTarget(int id,object source) {var v=Value;if(source is MonsterEntity m)return v.TargetEnemy&&!v.DeadTargetOnly&&m.hp>0&&!m.NoAttack?null:"illegal monster";if(source is RemotePlayer p)return v.TargetTeam&&SocialClient.InParty(p.id)&&(!p.IsDead||v.AllowsDeadTarget)&&(!v.DeadTargetOnly||p.IsDead)?null:"illegal player";return "illegal";}
@@ -28,7 +29,7 @@ namespace UnityEngine {
  public enum TouchPhase {Began,Moved,Stationary,Ended,Canceled}
  public enum KeyCode {Escape}
  public struct Touch {public int fingerId;public Vector2 position;public TouchPhase phase;}
- public static class Time {public static int frameCount;public static float deltaTime;}
+ public static class Time {public static int frameCount;public static float deltaTime,unscaledTime;}
  public static class Screen {public static int width=1000,height=1000;}
  public static class Application {public static bool isMobilePlatform=true;}
  public static class Input {public static Touch[] touches=new Touch[0];public static int touchCount=>touches.Length;public static Touch GetTouch(int i)=>touches[i];public static Vector2 mousePosition;public static bool GetMouseButton(int n)=>false;public static bool GetMouseButtonDown(int n)=>false;public static bool GetMouseButtonUp(int n)=>false;public static bool GetKeyDown(KeyCode c)=>false;}
@@ -59,7 +60,7 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets {
   private void RefreshMobileFixedPointers(){}
   private void UpdateMobileLayoutEditor(){}
   private void SuspendMobileLayoutEditor(){}
-  public static GameHud I;public static int[] hotSkill=new int[30],hotKind=new int[30];public bool showHotbar=true,showMinimap=true,diagramOpen;public static bool HotSlotUsable(int s)=>true;public static float SkillCdFrac(int s)=>0;public static void UseHotSlot(int s){}
+  public static GameHud I;public static int[] hotSkill=new int[30],hotKind=new int[30];public bool showHotbar=true,showMinimap=true,diagramOpen;public static bool HotSlotUsable(int s)=>true;public static float SkillCdFrac(int s)=>0;public static void UseHotSlot(int s){}public static int CooldownTips;public static void TipMobileHotSlotCooldown(int s){CooldownTips++;}
   private Map guiMinimap;private Host guiHost;public class Map {public void ToggleDiagram(){}public void ZoomMinimap(bool b){}public void CloseDiagram(){}}public class Host {public void ObserveNativeWorldMapRequestForIndependentRuntime(){}}
   public void Tick()=>Update();public void LoseFocus()=>OnApplicationFocus(false);public void Pause()=>OnApplicationPause(true);public void Disable()=>OnDisable();public int Owner=>mobileFinger;public int Page=>mobilePage;public int WheelHover=>mobileGroupWheel.Hovered;
  }
@@ -71,9 +72,11 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets {
   public static SkillTargeting I=new SkillTargeting();public static bool Active;public static Aim Mode=Aim.Single;public float rangePx=100;public const float DefaultRange=100;
   public static float Range=100, Radius=100, Length;
   public static Aim Resolve(int id,out float range,out float radius,out float angle,out float length,out float width,out bool trap){range=Range;radius=Radius;length=Length;angle=width=0;trap=false;return Mode;}
-  private static bool SelfCenteredCircle(Win05.SkInfo s)=>false;
+  private static bool SelfCenteredCircle(Win05.SkInfo s)=>false;private static bool IsBlinkSkill(Win05.SkInfo s)=>false;
   private static void Begin(int id,Aim m,float range,float radius,float angle,float length,float width,bool trap){Active=true;I.rangePx=range;}
   private void End(){Active=false;}
  }
+ public static partial class UITip {public static string Last;public static int Shows;public static void Show(string t,float s){Last=t;Shows++;}}
+ public static partial class UIScale {public static float Factor=>1f;}
  public partial class CombatWorld {public static void CycleNearbyMonster(){}public static void SetTarget(MonsterEntity m){}public static void SetPvpTarget(RemotePlayer p){}}
 }

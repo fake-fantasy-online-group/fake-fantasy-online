@@ -15,8 +15,12 @@ public sealed partial class ReferenceWorldReceiveOwner : INpcNoticeReceiveOwner
         this.noticeDialogAtReceipt = noticeDialogAtReceipt ?? (() => DialogUI.I);
     }
 
-    public void ReceiveNpcNotice(string text, byte displayMode) =>
+    public void ReceiveNpcNotice(string text, byte displayMode)
+    {
         ReferenceNpcNoticeReceipt.ReceiveNotice(text, displayMode, noticeDialogAtReceipt);
+        // Only a pending mobile smart-tap phantom blink reacts (RejectNoTarget -> tip).
+        CombatWorld.ObserveMobileSkillNotice(text);
+    }
 
     public void ReceiveInvitationCodeResult(WorldInvitationCodeResult result) =>
         ReferenceNpcNoticeReceipt.ReceiveInvitationCodeResult(result, noticeDialogAtReceipt);

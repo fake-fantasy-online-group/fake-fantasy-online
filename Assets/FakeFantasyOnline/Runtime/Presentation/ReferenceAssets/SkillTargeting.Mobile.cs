@@ -15,7 +15,9 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets
         {
             ClientInput.Refresh();
             CancelMobileHotSlot();
-            if (!MobileClientPresentation.Enabled || !GameHud.MobileHotSlotUsable(slot)) return;
+            if (!MobileClientPresentation.Enabled) return;
+            // A cooling skill gets the desktop "该技能正在冷却中" chat tip (same throttle).
+            if (!GameHud.MobileHotSlotUsable(slot)) { GameHud.TipMobileHotSlotCooldown(slot); return; }
             mobileSlot = slot;
             mobileSkill = GameHud.hotSkill[slot];
             mobileKind = GameHud.hotKind[slot];
@@ -45,8 +47,8 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets
             // FaceOct uses map Y-down; screen Y points up.
             if (delta.sqrMagnitude < .000001f && mobileMode == Aim.Direction)
             {
-                float facing = pc.FaceOct * 45f * Mathf.Deg2Rad;
-                return origin + new Vector2(Mathf.Cos(facing), -Mathf.Sin(facing)) * screenRange;
+                Vector2 heading = MobileFallbackDirection();
+                return origin + new Vector2(heading.x, -heading.y) * screenRange;
             }
             return origin + Vector2.ClampMagnitude(delta / (120f * MobileClientPresentation.Scale), 1f) * screenRange;
         }
@@ -59,7 +61,7 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets
             if (!GameHud.MobileHotSlotUsable(slot) || GameHud.hotSkill[slot] != skill || GameHud.hotKind[slot] != mobileKind)
             { CancelMobileHotSlot(); return; }
             GameSettings.EnsureLoaded();
-            Aim aim = ResolveMobile(skill, out float range, out _, out _, out _, out _, out _);
+            Aim aim = ResolveMobile(skill, out float range, out _, out _, out _, out _, out bool trap);
             if (GameHud.hotKind[slot] != 0)
             { CancelMobileHotSlot(); GameHud.UseHotSlot(slot); return; }
             if (aim == Aim.Instant)
@@ -70,6 +72,9 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets
                     NetClient.I.UseSkill(skill, 0);
                 return;
             }
+            // Smart cast ON: a tap uses the release-time mode, so an equipment variant that
+            // changed the mode while held (e.g. self -> point) still takes the tap fallbacks.
+            if (!dragged && GameSettings.SmartCast && aim != Aim.Unavailable) mobileMode = aim;
             if (aim != mobileMode || aim == Aim.Unavailable || (!dragged && !GameSettings.SmartCast))
             { CancelMobileHotSlot(); return; }
             float effectiveRange = AuthoritativeProfessionSkill.Uses(skill)
@@ -82,7 +87,7 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets
             if (aim == Aim.Single)
             {
                 if (dragged) CombatWorld.TryMobileUnitCastAt(skill, gx, gy, effectiveRange);
-                else CombatWorld.TryMobileUnitCast(skill, effectiveRange, true);
+                else CombatWorld.TryMobileSmartUnitCast(skill, effectiveRange);
             }
             else if (aim == Aim.Trap)
             {
@@ -91,10 +96,29 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets
             }
             else if (dragged)
                 CombatWorld.TryMobileGroundCast(skill, gx, gy, effectiveRange, aim == Aim.Direction);
-            else if (CombatWorld.TryMobileSkillTarget(skill, effectiveRange, true, out int target, out Vector2 position))
-                CombatWorld.TryMobileGroundCast(skill, Mathf.RoundToInt(position.x), Mathf.RoundToInt(position.y),
-                    effectiveRange, aim == Aim.Direction, target);
+            else
+            {
+                Win05.SkInfo info = AuthoritativeProfessionSkill.Uses(skill) ? null : Win05.SkillInfo(skill);
+                CombatWorld.TryMobileSmartGroundCast(skill, effectiveRange, aim == Aim.Direction,
+                    trap, info != null && IsBlinkSkill(info), MobileFallbackDirection());
+            }
             CancelMobileHotSlot();
+        }
+
+        // Unit map-pixel direction (Y down) for smart-tap fallbacks and the neutral
+        // direction preview: the movement stick while held, otherwise the facing octant.
+        internal static Vector2 MobileFallbackDirection()
+        {
+            if (ClientInput.JoystickHeld)
+            {
+                Vector2 axis = ClientInput.MovementAxis;
+                float magnitude = Mathf.Sqrt(axis.sqrMagnitude);
+                // Screen up is map north (Y down), as in the stick movement adapter.
+                if (magnitude > .01f) return new Vector2(axis.x / magnitude, -axis.y / magnitude);
+            }
+            PlayerController pc = PlayerController.I;
+            float facing = (pc != null ? pc.FaceOct : 0) * 45f * Mathf.Deg2Rad;
+            return new Vector2(Mathf.Cos(facing), Mathf.Sin(facing));
         }
 
         private static Aim ResolveMobile(int skill, out float range, out float radius, out float angle,

@@ -56,10 +56,10 @@ public static class MobileMoveCastContract {
    Frame(Skill(TouchPhase.Began));Frame(Skill(TouchPhase.Ended));
    Check(NetClient.I.GroundUses==1&&NetClient.I.X==550&&NetClient.I.Y==500,"quick tap sends legal selected target for "+aim+" authority="+authoritative);
    Frame(Skill(TouchPhase.Began));CombatWorld.I.monsters[1].hp=0;Frame(Skill(TouchPhase.Ended));
-   Check(NetClient.I.GroundUses==1,"target death before quick release cannot cast");
+   Check(NetClient.I.GroundUses==2&&!(NetClient.I.X==550&&NetClient.I.Y==500)&&NetClient.I.LastId==0,"target death before quick release never casts at the dead target; smart tap takes the no-enemy fallback");
    CombatWorld.I.monsters[1].hp=100;PlayerController.I.worldX=800;
    Frame(Skill(TouchPhase.Began));Frame(Skill(TouchPhase.Ended));
-   Check(NetClient.I.GroundUses==1&&CombatWorld.I.Approaches==0,"quick release uses current moved origin and never chases");
+   Check(NetClient.I.GroundUses==3&&NetClient.I.X==800&&CombatWorld.I.Approaches==0,"quick release uses current moved origin, never chases the out-of-reach target, and falls back around the caster");
    AuthoritativeProfessionSkill.Enabled=false;
   }
   // Exact failing quick-tap scenario: 10206 cone reaches beyond its Dist=50.

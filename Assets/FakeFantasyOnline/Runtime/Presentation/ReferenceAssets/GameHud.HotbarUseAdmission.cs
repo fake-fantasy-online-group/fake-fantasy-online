@@ -6,6 +6,19 @@ public partial class GameHud
 {
     private static float _lastCdMsgT;
 
+    // Mobile skill-button press on a cooling slot: the same chat line, colour and 0.8 s
+    // throttle as UseHotSlot below (items stay silent there, so they stay silent here).
+    internal static void TipMobileHotSlotCooldown(int slot)
+    {
+        if ((uint)slot >= 24 || hotSkill[slot] == 0 || hotKind[slot] == 2 || NetClient.I == null) return;
+        if (!HotSlotUsable(slot) || SkillCdFrac(hotSkill[slot]) <= 0f) return;
+        if (Time.unscaledTime - _lastCdMsgT > 0.8f)
+        {
+            ChatUI.Add("系统", "该技能正在冷却中", new Color(1f, 180f / 255f, 90f / 255f, 1f), "", null);
+            _lastCdMsgT = Time.unscaledTime;
+        }
+    }
+
     // Official 1.5.8 0600043c, including the uncaptured party-selection predicate 0600046b.
     public static void UseHotSlot(int idx)
     {

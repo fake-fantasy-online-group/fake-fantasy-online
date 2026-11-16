@@ -29,6 +29,9 @@ public partial class PlayerController
         return (maskBytes[unchecked(maskOff + x + maskW * y)] & 0x80) == 0;
     }
 
+    // Mobile smart-tap phantom (10432) landing prediction only; the server stays authoritative.
+    internal bool MobileLandingWalkable(float wx, float wy) => IsWalkable(wx, wy);
+
     internal readonly struct DisplacementObservation
     {
         internal DisplacementObservation(float dx, float dy, bool moving, bool cleared, bool blocked, bool replanned)

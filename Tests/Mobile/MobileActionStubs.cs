@@ -10,7 +10,7 @@ namespace UnityEngine
     public static class Mathf
     {
         public const float Deg2Rad=(float)(Math.PI/180); public static float Cos(float v)=>(float)Math.Cos(v); public static float Sin(float v)=>(float)Math.Sin(v); public static int RoundToInt(float f)=>(int)Math.Round(f);
-        public static float Max(float a,float b)=>Math.Max(a,b);
+        public static float Max(float a,float b)=>Math.Max(a,b); public static float Sqrt(float v)=>(float)Math.Sqrt(v);
         public static float Clamp(float x,float min,float max)=>Math.Max(min,Math.Min(max,x));
     }
 }
@@ -35,9 +35,12 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets
  public static bool TryMobileTrapCast(int id,int x,int y,float range){Traps++;return true;}
  public static bool TryMobileSkillTarget(int id,float range,bool nearest,out int target,out Vector2 point){target=5;point=new Vector2(10,20);return HasTarget;}
  public static bool TryMobileGroundCast(int id,int x,int y,float range,bool direction,int requiredTargetId=0){Grounds++;LastDirection=direction;RequiredTarget=requiredTargetId;return true;}
+ public static int SmartUnits,SmartGrounds;public static bool LastTrap,LastBlink;public static Vector2 LastHeading;
+ public static bool TryMobileSmartUnitCast(int id,float range){SmartUnits++;return true;}
+ public static bool TryMobileSmartGroundCast(int id,float range,bool direction,bool trap,bool blink,Vector2 heading){SmartGrounds++;LastDirection=direction;LastTrap=trap;LastBlink=blink;LastHeading=heading;return true;}
  }
  public class NetClient {public static NetClient I=new NetClient();public int Uses,LastTarget;public void UseSkill(int skill,int target){Uses++;LastTarget=target;}}
- public static class Win05 {public class SkInfo{public int canFriendly,canEnemy=1,castkind=1,dist=100;}public static SkInfo Info=new SkInfo();public static SkInfo SkillInfo(int id)=>Info;}
+ public static class Win05 {public class SkInfo{public int canFriendly,canEnemy=1,castkind=1,dist=100;public bool blink;}public static SkInfo Info=new SkInfo();public static SkInfo SkillInfo(int id)=>Info;}
  public static class GameSettings {public static bool SmartCast=true;public static void EnsureLoaded(){}}
  public static class AuthoritativeProfessionSkill {public static bool Uses(int id)=>false;public static bool LearnedActive(int id)=>true;}
 
@@ -65,18 +68,19 @@ namespace FakeFantasyOnline.Presentation.ReferenceAssets
         const float DefaultRange=400;float rangePx=100;
         static SkillTargeting I=new SkillTargeting();
         public static bool Active;
-        public static Aim NextAim=Aim.Circle;
+        public static Aim NextAim=Aim.Circle;public static bool NextTrap;static bool IsBlinkSkill(Win05.SkInfo info)=>info.blink;
         public static bool SelfCenteredCircle(Win05.SkInfo info)=>false;
         public static Aim Resolve(int id,out float r,out float radius,out float angle,out float l,out float w,out bool trap)
-        { r=radius=angle=l=w=0;trap=false;return NextAim; }
+        { r=radius=angle=l=w=0;trap=NextTrap;return NextAim; }
         public static void Begin(int id,Aim aim,float range,float radius,float angle,float l,float w,bool trap){Active=true;}
         void End() { Active=false;ClientInput.ClearSkillAim(); }
     }
     public static class GameHud
     {
         public static int[] hotSkill=new int[30],hotKind=new int[30];
-        public static int Uses; public static bool Reject;
-        public static bool MobileHotSlotUsable(int slot)=>(uint)slot<30 && hotSkill[slot]!=0 && !Reject;
+        public static int Uses,CooldownTips; public static bool Reject,Cooling;
+        public static bool MobileHotSlotUsable(int slot)=>(uint)slot<30 && hotSkill[slot]!=0 && !Reject && !Cooling;
+        public static void TipMobileHotSlotCooldown(int slot){if(Cooling)CooldownTips++;}
         public static void UseHotSlot(int slot)
         {
             Uses++;
