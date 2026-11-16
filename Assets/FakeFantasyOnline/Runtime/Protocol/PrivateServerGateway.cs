@@ -831,6 +831,8 @@ public sealed partial class PrivateServerGateway : IGameServerGateway, IWorldRem
 
     private void DispatchReceivedPacket(IWorldReceiveContext context, ushort opcode, byte[] payload)
     {
+        if (TryReceiveClientLogPacket(opcode, payload)) return;
+        if (RewriteEntityDashForOwner(ref opcode, ref payload)) return;
         if (TryReceiveCombatEntityTailPacket(opcode, payload)) return;
         if (TryReceiveCombatRegistryPacket(opcode, payload, context)) return;
         if (TryReceiveRemotePlayerTailPacket(opcode, payload, context)) return;
@@ -5426,6 +5428,8 @@ public sealed partial class PrivateServerGateway : IGameServerGateway, IWorldRem
 
     private void Dispatch(ushort opcode, byte[] payload)
     {
+        if (TryReceiveClientLogPacket(opcode, payload)) return;
+        if (RewriteEntityDashForOwner(ref opcode, ref payload)) return;
         if (TryReceiveEndgamePacket(opcode, payload)) return;
         if (TryReceiveCombatEntityTailPacket(opcode, payload)) return;
         if (TryReceiveCombatRegistryPacket(opcode, payload)) return;

@@ -221,6 +221,10 @@ internal static class ProtocolOpcodes
     public const ushort ArenaRerollRequest = 0x1086;
     public const ushort SetPetViewRequest = 0x1085;
     public const ushort ClientCapabilities = 0x1091;
+    // /report upload (server/docs/protocol/dash-and-client-log-v1.md, frozen): Begin, Chunk, End.
+    public const ushort ClientLogBeginRequest = 0x10a0;
+    public const ushort ClientLogChunkRequest = 0x10a1;
+    public const ushort ClientLogEndRequest = 0x10a2;
     // Official 1.5.8 NetClient.Register (0x060006c1, arm64 0x265c44 / x86_64 0x275040): the body
     // allocates the display class, stores acc (+0x10), pw (+0x18), sec (+0x20) and invite (+0x28)
     // in that order and passes 0x105d to NetClient.Send (0x06000772) with <Register>b__0
@@ -328,6 +332,11 @@ internal static class ProtocolOpcodes
     public const ushort FamilyPositions = 0x8041;
     public const ushort DuelList = 0x8076;
     public const ushort DuelHud = 0x8075;
+    // /report result: status u8 | reportNo str | message str.
+    public const ushort ClientLogResult = 0x8077;
+    // Same-map skill displacement, only for sessions announcing capability bit 1 << 8:
+    // id i32 | x i32 | y i32 | dir u8 | durationMS u16 (15 payload bytes).
+    public const ushort EntityDash = 0x8078;
     // SocialClient.Friends feed (official NetClient.Dispatch 0x8037).
     public const ushort FriendList = 0x8037;
     // SocialClient Master/Peers/Apprentices feed (official NetClient.Dispatch 0x805a).

@@ -458,8 +458,9 @@ public sealed partial class NetClient : IDisposable
     {
         Send(
             ProtocolOpcodes.ClientCapabilities,
-            // Bit 64 opts into native attack range; bit 128 into release-only child visuals.
-            payload => payload.I32(31 | 32 | 64 | 128));
+            // Bit 64 opts into native attack range; bit 128 into release-only child visuals;
+            // bit 256 (ClientCapDashMoveV1) into interpolated same-map dashes (0x8078).
+            payload => payload.I32(31 | 32 | 64 | 128 | 256));
     }
 
     public void SetPetView(int mask)
