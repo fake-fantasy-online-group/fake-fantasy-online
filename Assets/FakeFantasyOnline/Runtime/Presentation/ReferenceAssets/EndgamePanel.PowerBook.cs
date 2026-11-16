@@ -180,19 +180,37 @@ public sealed partial class EndgamePanel
         }
         if (changed && open && module == EndgameModule.PowerBook && State.PowerBookAvailable) Send(new EndgameRequest("powerbook.list"));
     }
+    // Mirrors the server's LegendaryPowerVisibleToClass: a power's class is 全职业 or a
+    // comma-separated list of official professions (e.g. "战士,剑客,刺客"); it belongs to
+    // every listed profession. Malformed or duplicated lists belong to nobody.
     internal static bool PowerBelongsToCurrentProfession(EndgamePowerRecordView power)
     {
         if (power == null) return false;
         if (power.Class == "全职业") return true;
-        switch (CurrentPowerProfession())
+        int profession = CurrentPowerProfession();
+        if (profession < 0 || profession > 4) return false;
+        return (PowerClassMask(power.Class) & (1 << profession)) != 0;
+    }
+    private static int PowerClassMask(string powerClass)
+    {
+        if (string.IsNullOrEmpty(powerClass)) return 0;
+        int mask = 0;
+        foreach (string raw in powerClass.Split(','))
         {
-            case 0: return power.Class == "战士";
-            case 1: return power.Class == "剑客";
-            case 2: return power.Class == "刺客";
-            case 3: return power.Class == "药师";
-            case 4: return power.Class == "术士";
-            default: return false;
+            int bit;
+            switch (raw.Trim())
+            {
+                case "战士": bit = 1; break;
+                case "剑客": bit = 2; break;
+                case "刺客": bit = 4; break;
+                case "药师": bit = 8; break;
+                case "术士": bit = 16; break;
+                default: return 0;
+            }
+            if ((mask & bit) != 0) return 0;
+            mask |= bit;
         }
+        return mask;
     }
     internal static bool PowerMatches(EndgamePowerRecordView power, string scope, string type, string slot, bool hide)
     {

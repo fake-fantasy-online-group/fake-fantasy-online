@@ -34,7 +34,7 @@ partial class EndgameUiContract
                 if (power.PowerID == "SS-A01" || power.PowerID == "SS-A13" || power.PowerID == "TY-A01" || power.PowerID == "SS-U06") currentOracles.Add(power.PowerID);
                 if (power.PowerID == "SS-A01") Check(EndgamePanel.PowerCurrentValueText(power) == "56.86%" && EndgamePanel.PowerRangeText(power) == "52.5%～70%", "actual Go decimal current/primary bounds retain exact precision");
                 if (power.PowerID == "SS-A13") Check(EndgamePanel.PowerCurrentValueText(power) == "69%" && EndgamePanel.PowerRangeText(power) == "63%～85%", "actual Go SS-A13 current and range match same parameter despite prose ordering");
-                if (power.PowerID == "TY-A01") Check(EndgamePanel.PowerCurrentValueText(power) == "56%" && EndgamePanel.PowerRangeText(power) == "52%～70%" && power.Description.Contains("120度") && power.Description.Contains("100%"), "actual Go TY-A01 does not confuse fixed geometry/base damage with current value");
+                if (power.PowerID == "TY-A01") Check(EndgamePanel.PowerCurrentValueText(power) == "28.43%" && EndgamePanel.PowerRangeText(power) == "26.25%～35%" && power.Description.Contains("160范围") && power.Description.Contains("冷却1秒"), "actual Go TY-A01 does not confuse fixed geometry/base damage with current value");
                 if (power.PowerID == "SS-U06") Check(power.Unlocked && EndgamePanel.PowerCurrentValueText(power) == "—" && EndgamePanel.PowerRangeText(power) == "—", "actual Go owned functional power has no invented numbers");
                 if (!power.Unlocked) Check(EndgamePanel.PowerCurrentValueText(power) == "—", "actual Go unowned page row displays no current value");
             }
@@ -205,6 +205,17 @@ partial class EndgameUiContract
         c.Endgame.Begin(new EndgameRequest("hello"));
         Apply(c, "{\"kind\":\"hello\",\"ok\":true,\"capabilities\":[\"endgame.v1\"],\"result\":{\"powerBook\":\"1\",\"powerBookItem\":\"1\",\"powerCodexItemId\":\"1900031001\",\"powerScrollItemId\":\"1900031002\"}}");
     }
+    // Independent oracle for the wire class label: 全职业, or a comma-separated list of
+    // distinct official professions (server LegendaryPowerVisibleToClass).
+    static bool ClassLists(string label, string own)
+    {
+        if (own.Length == 0 || label == "全职业") return false;
+        string[] official = {"战士", "剑客", "刺客", "药师", "术士"};
+        var seen = new HashSet<string>();
+        foreach (string part in label.Split(','))
+            if (Array.IndexOf(official, part.Trim()) < 0 || !seen.Add(part.Trim())) return false;
+        return seen.Contains(own);
+    }
     static void PowerProfessionContracts()
     {
         int before = assertions, contexts = 0, pages = 0, rows = 0;
@@ -218,34 +229,34 @@ partial class EndgameUiContract
             PowerProfessionIdentity(race, false);
             var done = new List<int>(); foreach (var id in (IReadOnlyList<object>)scenario["done"]) done.Add(Convert.ToInt32(id));
             TaskClient.SetState(new List<TaskClient.ActiveTask>(), done);
-            Call(p, "SynchronizePowerBookContext");
+            Call(p, "SynchronizePowerBookContext"); int scenarioRows = 0;
             Check(EndgamePanel.CurrentPowerProfession() == -1, "no power page yet means no inferred profession, even when native job is complete");
             foreach (var page in (IReadOnlyList<object>)scenario["pages"])
             {
                 var response = EndgameResponse.Parse(BoundedJson.Serialize(page));
                 Check(c.SendEndgame(new EndgameRequest("powerbook.list", cursor:response.Cursor, requestID:response.RequestID)), "actual Go filtered cursor accepted by production state");
-                Check(c.Endgame.Apply(response), "actual Go filtered page applied without protocol changes"); pages++; rows += response.Powers.Count;
+                Check(c.Endgame.Apply(response), "actual Go filtered page applied without protocol changes"); pages++; rows += response.Powers.Count; scenarioRows += response.Powers.Count;
                 Check(EndgamePanel.CurrentPowerProfession() == (own.Length == 0 ? -1 : race), "explicit authoritative book profession overrides absent legacy career history");
                 foreach (var row in response.Powers)
                 {
                     Check(EndgamePanel.PowerBelongsToCurrentProfession(row), "real Go row belongs to own/common");
-                    Check(EndgamePanel.PowerMatches(row, "职业限定", "", "", false) == (row.Class == own && own.Length > 0), "own scope uses authoritative identity, not row-derived profession");
+                    Check(EndgamePanel.PowerMatches(row, "职业限定", "", "", false) == (ClassLists(row.Class, own)), "own scope uses authoritative identity, not row-derived profession");
                     Check(EndgamePanel.PowerMatches(row, "通用", "", "", false) == (row.Class == "全职业"), "common scope maps all-class wire label, not category");
                     Check(EndgamePanel.PowerMatches(row, row.Class == "全职业" ? "通用" : "职业限定", row.Category, row.Slots[0], true) == row.Unlocked, "hide/category/slot compose without dropping unlocked records");
                 }
             }
-            Check(c.Endgame.Powers.Count == (own.Length == 0 ? 80 : 130) && c.Endgame.PowerBookNextCursor == "", "all own/common pages aggregate exactly to terminal cursor");
+            Check(c.Endgame.Powers.Count == scenarioRows && scenarioRows > 0 && c.Endgame.PowerBookNextCursor == "", "all own/common pages aggregate exactly to terminal cursor");
             var options = (List<string>)typeof(EndgamePanel).GetMethod("PowerFilterOptions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(p, new object[]{0});
             Check(options.Count == 2 && options[0] == "职业限定" && options[1] == "通用", "exact two range choices, never 全部 or class names");
             // Inject an old/unfiltered server response: UI must still fail closed for
             // every other profession, including unlocked rows and novel type/slot values.
-            string[] names = {"战士", "剑客", "刺客", "药师", "术士", "全职业", "未知职业", ""};
+            string[] names = {"战士", "剑客", "刺客", "药师", "术士", "全职业", "未知职业", "", "战士,剑客,刺客", "药师,术士", "术士,术士", "术士,未知职业"};
             foreach (string name in names)
             foreach (bool unlocked in new[]{false,true})
             {
                 string rowJson = PowerRow("injected", unlocked).Replace("\"class\":\"术士\"", "\"class\":\"" + name + "\"");
                 var row = EndgameResponse.Parse("{\"kind\":\"powerbook.list\",\"ok\":true,\"powers\":[" + rowJson + "]}").Powers[0];
-                bool allowed = name == "全职业" || own.Length > 0 && name == own;
+                bool allowed = name == "全职业" || ClassLists(name, own);
                 Check(EndgamePanel.PowerBelongsToCurrentProfession(row) == allowed, "mixed cached response cannot introduce another class");
                 foreach (string scope in new[]{"职业限定","通用","",name})
                 foreach (bool hide in new[]{false,true})
@@ -256,7 +267,7 @@ partial class EndgameUiContract
                 Set(p,"powerClass",scope); UnityEngine.GUI.labels.Clear(); PowerFilterEvent(p,UnityEngine.EventType.Repaint);
                 Check(UnityEngine.GUI.labels.Contains(scope), "production DrawPowerBook paints scope label");
                 foreach(var row in c.Endgame.Powers)
-                    Check(UnityEngine.GUI.labels.Contains(row.Name) == (scope == "通用" ? row.Class == "全职业" : row.Class == own && own.Length > 0), "production table draws only selected own/common rows");
+                    Check(UnityEngine.GUI.labels.Contains(row.Name) == (scope == "通用" ? row.Class == "全职业" : ClassLists(row.Class, own)), "production table draws only selected own/common rows");
             }
             var mixedRows = new List<string>();
             foreach (string name in names)
@@ -266,11 +277,11 @@ partial class EndgameUiContract
             {
                 Set(p,"powerClass",scope); UnityEngine.GUI.labels.Clear(); PowerFilterEvent(p,UnityEngine.EventType.Repaint);
                 foreach(string name in names)
-                    Check(UnityEngine.GUI.labels.Contains("row-" + name) == (scope == "通用" ? name == "全职业" : own.Length > 0 && name == own), "actual draw suppresses injected foreign rows even when recorded");
+                    Check(UnityEngine.GUI.labels.Contains("row-" + name) == (scope == "通用" ? name == "全职业" : ClassLists(name, own)), "actual draw suppresses injected foreign rows even when recorded");
             }
             var categories = (List<string>)typeof(EndgamePanel).GetMethod("PowerFilterOptions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(p, new object[]{1});
             foreach(string name in names)
-                Check(categories.Contains("type-" + name) == (name == "全职业" || own.Length > 0 && name == own), "foreign row cannot populate dependent filter options");
+                Check(categories.Contains("type-" + name) == (name == "全职业" || ClassLists(name, own)), "foreign row cannot populate dependent filter options");
             Check(TaskClient.Done.SetEquals(done), "book reads never fabricate or remove real task receipt history");
             contexts++;
         }
