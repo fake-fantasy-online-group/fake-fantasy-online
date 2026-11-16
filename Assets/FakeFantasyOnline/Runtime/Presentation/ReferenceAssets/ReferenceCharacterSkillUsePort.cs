@@ -262,6 +262,9 @@ public sealed class ReferenceCharacterSkillUsePort : ICharacterSkillUsePort, IDi
             this.writer is INewbieTipCommands tips
                 ? tips.MarkNewbieTipSeenAsync(id, CancellationToken.None)
                 : Task.FromResult(Result.Failure("newbie.tip.unsupported", "Newbie tip commands are unavailable."))));
+        core.BindClientLogWriterForIndependentRuntime(this.writer is IClientLogReportCommands clientLog
+            ? (upload, token) => clientLog.UploadClientLogAsync(upload, token)
+            : (Func<ClientLogUpload, CancellationToken, Task<Result<ClientLogUploadReceipt>>>)null);
         core.BindChatWriterForIndependentRuntime(request =>
             ObserveSideEffectWrite(request.Kind == WorldChatSendKind.Whisper
                 ? this.writer.SendWorldChatAsync(request, CancellationToken.None)

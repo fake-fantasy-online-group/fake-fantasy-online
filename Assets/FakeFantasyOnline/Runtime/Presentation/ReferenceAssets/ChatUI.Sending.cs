@@ -50,6 +50,13 @@ internal partial class ChatUI
             return;
         }
 
+        // /report and /上报 are local commands (ChatUI.Report.cs) and never become GmCmd text.
+        if (TryHandleReportCommand(text))
+        {
+            inputText = string.Empty;
+            return;
+        }
+
         // The original one-string StartsWith overload and Unity singleton gate. GmCmd has
         // no OnSend invocation or share flush. Exceptions precede the execution row/clear.
         if (text.StartsWith("/") && NetClient.I != null)
